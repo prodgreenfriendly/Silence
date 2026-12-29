@@ -1,0 +1,37 @@
+name: Compilar Silence (Windows)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar
+        run: cmake -B build -A x64 -DSILENCE_TESTS=ON
+      - name: Compilar
+        run: cmake --build build --config Release --parallel --target Silence_VST3 SilenceTests
+      - name: Pruebas del motor
+        run: ./build/SilenceTests_artefacts/Release/SilenceTests.exe
+      - name: Validar VST3 con pluginval
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pv.zip
+          Expand-Archive pv.zip -DestinationPath pv
+          $p = Start-Process pv/pluginval.exe -ArgumentList '--strictness-level 5 --validate-in-process --output-dir logs --validate build/Silence_artefacts/Release/VST3/Silence.vst3' -Wait -PassThru
+          Get-Content logs/*
+          exit $p.ExitCode
+      - name: Empaquetar
+        shell: pwsh
+        run: Compress-Archive -Path build/Silence_artefacts/Release/VST3/Silence.vst3, README.md -DestinationPath Silence-Windows-VST3.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Silence-Windows-VST3
+          path: Silence-Windows-VST3.zip
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.0.${{ github.run_number }}" Silence-Windows-VST3.zip --title "Silence 1.0.${{ github.run_number }}" --notes "VST3 para Windows de 64 bits"
